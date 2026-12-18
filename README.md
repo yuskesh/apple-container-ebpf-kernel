@@ -7,7 +7,7 @@ Apple `container` (and most off-the-shelf macOS Linux VMs) ship a kernel that is
 missing the pieces serious eBPF work needs — no BTF, no `sched_ext`, no
 `struct_ops` qdisc, sometimes no `kprobes`/`uprobes` at all. This repo is a small
 config overlay plus three scripts that build a stock Linux stable kernel
-(currently **7.3.3**, arm64) with all of that turned on, and install it into the
+(currently **7.3.9**, arm64) with all of that turned on, and install it into the
 `container` runtime.
 
 ## What you get
@@ -62,10 +62,10 @@ container run -d --name kbuild --cap-add ALL -c 8 -m 8G \
 # 2. build the kernel (downloads the kernel source + kata config fragments,
 #    merges the overlay, builds arch/arm64/boot/Image)
 container exec kbuild /work/scripts/build-kernel.sh
-#    -> writes /work/output/Image-7.3.3-ebpf
+#    -> writes /work/output/Image-7.3.9-ebpf
 
 # 3. install it into the runtime (host side) and restart keeping the kernel
-./scripts/install-kernel.sh ./output/Image-7.3.3-ebpf
+./scripts/install-kernel.sh ./output/Image-7.3.9-ebpf
 container system start --disable-kernel-install
 
 # 4. verify the feature set on a throwaway container
@@ -75,9 +75,9 @@ container system start --disable-kernel-install
 Expected `verify-kernel.sh` output (abridged):
 
 ```
-uname:     7.3.3-ebpf
+uname:     7.3.9-ebpf
 cmdline:   console=hvc0 tsc=reliable panic=0 lsm=lockdown,capability,landlock,yama,apparmor,bpf oops=panic init=/sbin/vminitd ro rootfstype=ext4 root=/dev/vda
-BTF:       present (10525829 bytes)
+BTF:       present (10577503 bytes)
 sched_ext: present
 bpffs:      present (not mounted — run setup-bpf-env.sh)
 lsm:       capability,landlock,bpf
@@ -186,13 +186,13 @@ combination. It is not a compatibility claim for anything else.
 
 | Component | Version | How it was checked |
 |---|---|---|
-| macOS | 27.2 (26B123), Apple M1 Max | `sw_vers` |
-| Apple `container` | 1.7.1 (release `.pkg`) | `container system status` (client and server) |
-| `containerization` | 0.54.0 | exact pin of `container` 1.7.1 (`Package.resolved`) |
-| Linux kernel | 7.3.3 (`7.3.3-ebpf`) | built here, then `verify-kernel.sh` |
-| kata fragments | 4.3.1 | `KATA_TAG` default in `build-kernel.sh` |
-| Build | 6m30s, `-j10`, 69 MB `Image` | `time make … Image` |
-| Date | 2026-11-09 | |
+| macOS | 27.2.1 (26B131), Apple M1 Max | `sw_vers` |
+| Apple `container` | 1.8.0 (release `.pkg`) | `container system status` (client and server) |
+| `containerization` | 0.60.1 | exact pin of `container` 1.8.0 (`Package.resolved`) |
+| Linux kernel | 7.3.9 (`7.3.9-ebpf`) | built here, then `verify-kernel.sh` |
+| kata fragments | 4.4.0 | `KATA_TAG` default in `build-kernel.sh` |
+| Build | 5m17s, `-j10`, 69 MB `Image` | `time make … Image` |
+| Date | 2026-12-18 | |
 
 **Why this table exists.** Before the `container` 1.2 bump this repo force-baked
 the runtime's entire kernel command line into the image, and a runtime release
@@ -232,7 +232,7 @@ missing LSM at runtime, not an unbootable guest.
 The overlay is version-independent. To build a newer stable release, pass `KVER`:
 
 ```sh
-container exec kbuild env KVER=7.3.4 /work/scripts/build-kernel.sh
+container exec kbuild env KVER=7.3.10 /work/scripts/build-kernel.sh
 ```
 
 Patch-level bumps reuse the same overlay via `olddefconfig` with no changes, and
@@ -251,7 +251,9 @@ fixes once the next stable line lands (7.2.x went end-of-life with 7.2.15), so
 expect to bump `KVER` periodically rather than settling on it. Pick a longterm
 release instead if you want to sit still; the overlay does not care either way.
 
-The kata fragments are pinned separately via `KATA_TAG` (default `4.3.1`), and
+The kata fragments are pinned separately via `KATA_TAG` (default `4.4.0`; its
+arm64 fragments are identical to 4.3.1, the only kernel-config change in 4.4.0
+being x86_64 `NR_CPUS`), and
 `build-kernel.sh` also applies kata's dax patch from `patches/6.18.x/` on kernels
 that lack it. The fix was backported to 7.2.8 and kata 4.3.0 no longer ships the
 patch file, so with the defaults the build logs that it was skipped; it only

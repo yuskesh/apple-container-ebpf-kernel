@@ -158,11 +158,20 @@ it is too late, boot the stale jobs out by hand and start the new runtime:
 
 ```sh
 launchctl list | awk '/com\.apple\.container\./{print $3}' \
-  | while read -r j; do launchctl bootout "user/$(id -u)/$j"; done
+  | while read -r j; do
+      launchctl bootout "user/$(id -u)/$j" 2>/dev/null \
+        || launchctl bootout "gui/$(id -u)/$j"
+    done
 container system start --disable-kernel-install
 container system status   # server.version must now match client.version
 ```
 
-Note the domain is `user/<uid>`, not `gui/<uid>` (`bootout gui/...` reports
-"No such process"). Booting out a `container-runtime-linux.<id>` job stops that
-container; `container start <id>` brings it back afterwards.
+The jobs can sit in either domain, so try both: `bootout` in the wrong one
+reports "No such process". Going from Homebrew 1.5.0 to the 1.6.0 `.pkg` they
+were in `user/<uid>`. Going from the 1.7.1 `.pkg` to the 1.8.0 `.pkg` they were
+in `gui/<uid>`, and that bit even with `container system stop` run first: the
+command logged that it stopped `user/<uid>/…` and exited cleanly, but all six
+services kept running. So after `container system stop`, check that
+`launchctl list | grep com.apple.container.` comes back empty before installing.
+Booting out a `container-runtime-linux.<id>` job stops that container;
+`container start <id>` brings it back afterwards.
